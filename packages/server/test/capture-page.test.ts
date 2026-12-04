@@ -119,6 +119,11 @@ describe('要素を押してから撮る（J-10）', () => {
     );
   });
 
+  test('サイト設定の上限の数まで、押す要素を集める', async () => {
+    const r = await capture('/dialog.html', { ...clickSite, maxClicksPerPage: 2 }, 'dialog-max');
+    assert.deepEqual(r.clickTargets.map((t) => t.label), ['事例A', '事例B']);
+  });
+
   test('押して開いたダイアログを、中のスクロールの最後まで撮る', async () => {
     const r = await capturePageWithClick('/dialog.html', { selector: '[data-case]', index: 1, no: 2, label: '事例B' }, 'dialog-b');
     assert.equal(r.title, '事例B：小売業の在庫管理');

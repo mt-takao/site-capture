@@ -401,14 +401,19 @@ test('サイト設定を作って編集・削除でき、組み込みより優�
   assert.equal(bad.status, 400);
   assert.match(bad.body.error, /形式が正しくありません/);
   assert.equal((await api('/api/site-settings', { method: 'POST', body: JSON.stringify({ name: 'x', hostPatterns: [] }) })).status, 400);
+  // 押して撮る数の上限は 1〜500
+  const tooMany = await api<{ error: string }>('/api/site-settings', { method: 'POST', body: JSON.stringify({ name: 'x', hostPatterns: ['a.com'], maxClicksPerPage: 501 }) });
+  assert.equal(tooMany.status, 400);
+  assert.match(tooMany.body.error, /押して撮る数の上限/);
 
   const created = await api<SiteSettingsItem>('/api/site-settings', {
     method: 'POST',
-    body: JSON.stringify({ name: 'テストサイト', hostPatterns: ['127.0.0.1'], hideSelectors: ['#banner', ' '], hideByText: ['閉じる'], intervalMs: 100 }),
+    body: JSON.stringify({ name: 'テストサイト', hostPatterns: ['127.0.0.1'], hideSelectors: ['#banner', ' '], hideByText: ['閉じる'], intervalMs: 100, maxClicksPerPage: 120 }),
   });
   assert.equal(created.status, 201);
   assert.deepEqual(created.body.hideSelectors, ['#banner']);
   assert.equal(created.body.builtin, false);
+  assert.equal(created.body.maxClicksPerPage, 120);
 
   const all = await api<SiteSettingsItem[]>('/api/site-settings');
   assert.equal(all.body[0]!.id, created.body.id);

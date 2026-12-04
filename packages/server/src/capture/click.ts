@@ -191,6 +191,7 @@ export async function findClickTargets(
   selectors: string[],
   texts: string[] = [],
   images = false,
+  max = MAX_CLICK_STATES_PER_PAGE,
 ): Promise<ClickTarget[]> {
   if (selectors.length === 0 && texts.length === 0 && !images) return [];
   await page.evaluate(FIND_CLICKABLES_SCRIPT);
@@ -223,7 +224,7 @@ export async function findClickTargets(
         ...texts.map((text): { selector?: string; text?: string; images?: boolean } => ({ text })),
         ...(images ? [{ images: true }] : []),
       ],
-      max: MAX_CLICK_STATES_PER_PAGE,
+      max,
     },
   );
 }

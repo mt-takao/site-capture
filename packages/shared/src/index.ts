@@ -83,14 +83,16 @@ export type SiteSettings = {
   clickSelectors?: string[];
   clickByText?: string[]; // J-10: 文字列で探して押す要素（例: 'View details'）。その文字列を含むリンク・ボタンを押す
   clickImages?: boolean; // J-10: 押せる画像（サムネイルなど）を自動で見つけて押す。別のページへのリンクと小さなアイコンは除く
+  maxClicksPerPage?: number; // J-10: 1ページで押して撮る数の上限（空なら MAX_CLICK_STATES_PER_PAGE）
   // スクロールしながら1画面ずつ撮ってつなぐ（スクロールに合わせて表示が変わるページ向け。設計書 6.4.2）
   scrollStitch?: boolean;
   concurrency?: number; // C-11 の上書き
   intervalMs?: number; // C-11 の上書き
 };
 
-// J-10: 1ページあたり、押して撮る要素の上限
+// J-10: 1ページあたり、押して撮る要素の上限（サイト設定 maxClicksPerPage で変えられる。変えられる最大は MAX_CLICKS_PER_PAGE_LIMIT）
 export const MAX_CLICK_STATES_PER_PAGE = 20;
+export const MAX_CLICKS_PER_PAGE_LIMIT = 500;
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   name: '標準',

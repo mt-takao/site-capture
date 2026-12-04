@@ -174,7 +174,13 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
             // 末尾までスクロールして撮り終えた後に集める。スクロールで初めて描画されるリンク（フッターなど）も拾うため
             result.links = await collectLinks(loaded.page);
             result.hasPasswordField = await hasVisiblePasswordField(loaded.page);
-            result.clickTargets = await findClickTargets(loaded.page, site.clickSelectors ?? [], site.clickByText ?? [], site.clickImages ?? false);
+            result.clickTargets = await findClickTargets(
+              loaded.page,
+              site.clickSelectors ?? [],
+              site.clickByText ?? [],
+              site.clickImages ?? false,
+              site.maxClicksPerPage,
+            );
             if (site.clickImages && !result.clickTargets.some((t) => t.images)) {
               log(`押せる画像が見つかりませんでした（${url}）。画像の様子をターミナルに出しました`);
               console.log(`[押せる画像の調査] ${url}\n${(await describeImagesForDebug(loaded.page)).map((l) => `  ${l}`).join('\n') || '  （大きな画像は見つかりませんでした）'}`);
