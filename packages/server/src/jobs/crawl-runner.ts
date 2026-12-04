@@ -3,6 +3,7 @@ import { BlockedError } from '../capture/blocked.js';
 import { capturePage, createCaptureContext, NotHtmlError, PageTimeoutError } from '../capture/capture-page.js';
 import { HostGate, withRateLimitRetry } from '../capture/host-gate.js';
 import { formatRateLimitReport } from '../capture/rate-limit-log.js';
+import { TIMING, TimingStats } from '../capture/timing.js';
 import type { SiteSettingsItem } from '@site-capture/shared';
 import type { SessionStorageByOrigin } from '../auth/saved-state.js';
 import { viewportForWidth, type ClickTarget } from '../capture/types.js';
@@ -46,6 +47,7 @@ export class CrawlRunner {
   private admitted = 0;
   private sampler: Sampler;
   private robots: RobotsRules | null = null;
+  private readonly timing = new TimingStats(); // SC_TIMING=1 のときだけ使う（capture/timing.ts）
   private stopping = false;
   private stopSignal: Promise<void>;
   private resolveStop!: () => void;
@@ -119,7 +121,19 @@ export class CrawlRunner {
         }
       }
 
+      const workersStartedAt = Date.now();
       await this.runWorkers(context, gate, concurrency);
+      if (TIMING) {
+        const sec = (Date.now() - workersStartedAt) / 1000;
+        const done = this.store.listPages(this.crawlId).filter((p) => p.status === 'done').length;
+        console.log(
+          [
+            `[時間] 撮影 #${this.crawlId} の手順ごとの時間（同時に ${concurrency} ページ、アクセス間隔 ${intervalMs}ms）`,
+            `  撮り終えたページ ${done} 件 / 全体 ${sec.toFixed(1)}秒 / 1ページあたり ${(sec / Math.max(done, 1)).toFixed(1)}秒`,
+            ...this.timing.summary(),
+          ].join('\n'),
+        );
+      }
       status = this.stopping ? 'stopped' : 'done';
     } catch (e) {
       status = 'error';
@@ -183,12 +197,14 @@ export class CrawlRunner {
     store.setPageStatus(item.pageId, 'capturing');
     this.emit({ type: 'page-started', pageId: item.pageId });
     const host = new URL(item.url).hostname;
+    const gateWaitFrom = Date.now();
     try {
       const result = await withRateLimitRetry(
         gate,
         host,
         async () => {
           if (this.stopping) throw new StoppedError();
+          if (TIMING) this.timing.add('アクセス間隔の待ち', Date.now() - gateWaitFrom);
           return capturePage({
             context,
             url: item.url,
@@ -199,6 +215,7 @@ export class CrawlRunner {
             click: item.click,
             log: (message) => this.emit({ type: 'warning', message }),
             onRateLimited: (report) => console.log(formatRateLimitReport(report, `#${this.crawlId} `)),
+            timing: TIMING ? this.timing : undefined,
           });
         },
         ({ error, waitSec }) =>

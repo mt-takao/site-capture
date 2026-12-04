@@ -12,6 +12,9 @@ export type StabilizeResult = {
   elapsedMs: number;
   // 待ちきれなかったときに、どの条件が満たされていなかったか
   unmet: Array<'network' | 'dom' | 'fonts' | 'images'>;
+  // 条件ごとの、満たされずに待った時間（ミリ秒、おおよそ）と、待たせていた通信（調べるとき用。capture/timing.ts）
+  heldMs: Partial<Record<'network' | 'dom' | 'fonts' | 'images', number>>;
+  heldBy: string[];
 };
 
 // これより長くつながったままの通信は「長時間つながったままの通信」とみなして数えない
@@ -119,6 +122,17 @@ export class NetworkTracker {
     }
     return now - this.lastActivityAt >= quietMs;
   }
+
+  // 数える対象で、いまつながっている通信（種類と URL）。どの通信が待たせているかを調べるときに使う
+  countedInflight(): string[] {
+    const now = Date.now();
+    const out: string[] = [];
+    for (const [req, startedAt] of this.inflight) {
+      if (this.isIgnored(req) || now - startedAt > LONG_LIVED_REQUEST_MS) continue;
+      out.push(`${req.resourceType()} ${req.url().slice(0, 120)}`);
+    }
+    return out;
+  }
 }
 
 function parseRetryAfter(value: string | undefined): number | null {
@@ -142,6 +156,8 @@ export async function waitForStable(
 ): Promise<StabilizeResult> {
   const startedAt = Date.now();
   let unmet: StabilizeResult['unmet'] = [];
+  const heldMs: StabilizeResult['heldMs'] = {};
+  const heldBy = new Set<string>();
 
   while (true) {
     const state = await page.evaluate(() => {
@@ -168,8 +184,10 @@ export async function waitForStable(
     if (!state.imagesLoaded) unmet.push('images');
 
     const elapsedMs = Date.now() - startedAt;
-    if (unmet.length === 0) return { timedOut: false, elapsedMs, unmet };
-    if (elapsedMs >= options.maxWaitMs) return { timedOut: true, elapsedMs, unmet };
+    if (unmet.length === 0) return { timedOut: false, elapsedMs, unmet, heldMs, heldBy: [...heldBy] };
+    if (elapsedMs >= options.maxWaitMs) return { timedOut: true, elapsedMs, unmet, heldMs, heldBy: [...heldBy] };
+    for (const u of unmet) heldMs[u] = (heldMs[u] ?? 0) + POLL_INTERVAL_MS;
+    if (unmet.includes('network')) for (const r of network.countedInflight()) heldBy.add(r);
     await page.waitForTimeout(POLL_INTERVAL_MS);
   }
 }

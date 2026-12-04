@@ -189,21 +189,33 @@ const MAX_SCROLL_TILES = 60;
 // 画面の大部分を占める固定・追従要素は、スクロールに合わせて切り替わる場面そのものなので隠さない
 const SMALL_FIXED_RATIO = 0.3;
 
-// スクロールした後、画面が動かなくなるまで（続けて撮った2枚が同じになるまで）待ってから撮る。
+// 画面が動かなくなるまで（続けて撮った2枚が同じになるまで）待つ。
 // なめらかにスクロールする仕組みは、中身をスクロール位置へ少しずつ追いつかせるので、決まった時間だけ待つと途中の位置で写る。
-// 動き続ける要素（動画など）があって止まらないときは、最大時間まで待って最後の1枚を使う
+// 動き続ける要素があって止まらないときは、最大時間（撮る時間も含めた実際の経過時間）まで待って最後の1枚を返す（still: false）。
+// ignoreMedia: 動画と埋め込み（iframe）の部分を塗りつぶして比べる。背景で再生し続ける動画があると、いつまでも止まらないため
 const STILL_CHECK_MS = 150;
-const STILL_MAX_MS = 3000;
+export const STILL_MAX_MS = 3000;
 
-async function shootWhenStill(page: Page): Promise<Buffer> {
-  let prev = await page.screenshot({ animations: 'disabled' });
-  for (let waited = 0; waited < STILL_MAX_MS; waited += STILL_CHECK_MS) {
+export async function waitUntilStill(
+  page: Page,
+  { maxMs = STILL_MAX_MS, ignoreMedia = false }: { maxMs?: number; ignoreMedia?: boolean } = {},
+): Promise<{ still: boolean; last: Buffer }> {
+  const mask = ignoreMedia ? [page.locator('video'), page.locator('iframe')] : undefined;
+  const shot = () => page.screenshot({ animations: 'disabled', mask });
+  const deadline = Date.now() + maxMs;
+  let prev = await shot();
+  while (Date.now() < deadline) {
     await page.waitForTimeout(STILL_CHECK_MS);
-    const next = await page.screenshot({ animations: 'disabled' });
-    if (next.equals(prev)) return next;
+    const next = await shot();
+    if (next.equals(prev)) return { still: true, last: next };
     prev = next;
   }
-  return prev;
+  return { still: false, last: prev };
+}
+
+// スクロールした後、画面が動かなくなるまで待ってから撮る（撮った1枚をそのまま使うので、動画は塗りつぶさない）
+async function shootWhenStill(page: Page): Promise<Buffer> {
+  return (await waitUntilStill(page)).last;
 }
 
 // 画面に留まる場面（画面の高さの 80% 以上ある sticky の要素）が、いま画面に留まっていて、次の1画面の途中で離れる場合、

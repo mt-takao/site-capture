@@ -368,7 +368,7 @@ export function NewCrawlPage() {
                   <input className="input" type="number" min={0} step={100} value={intervalMs} onChange={(e) => setIntervalMs(Number(e.target.value))} />
                 </label>
                 <label className={styles.field}>
-                  撮影前の待ち時間（ミリ秒）
+                  撮影前の追加の待ち時間（ミリ秒）
                   <input className="input" type="number" min={0} step={100} value={extraWaitMs} onChange={(e) => setExtraWaitMs(Number(e.target.value))} />
                 </label>
                 <label className={styles.field}>

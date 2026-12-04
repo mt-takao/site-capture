@@ -24,14 +24,17 @@ import {
   TSX_COMPAT_INIT_SCRIPT,
 } from './prepare.js';
 import { findScrollTarget, scrollThrough } from './scroll.js';
+import { StepTimer, TIMING, type TimingStats } from './timing.js';
 import {
   overlayIframes,
   shootDocument,
   shootDocumentStitched,
   shootExpanded,
   shootStitched,
+  STILL_MAX_MS,
   TILE_THRESHOLD_PX,
   undoShootModifications,
+  waitUntilStill,
   type ShotResult,
 } from './shoot.js';
 import { DOM_OBSERVER_INIT_SCRIPT, NetworkTracker, waitForStable, type RateLimitedResponse } from './stabilize.js';
@@ -84,6 +87,8 @@ export type CapturePageInput = {
   log?: (message: string) => void;
   // 429 を返した通信があったときに、読み込んだページごとに全件を渡す（原因の調査用。ほかのサイトの 429 も含む）
   onRateLimited?: (report: RateLimitReport) => void;
+  // 手順ごとの時間を集める先（SC_TIMING=1 のとき。capture/timing.ts）
+  timing?: TimingStats;
 };
 
 export type RateLimitReport = {
@@ -124,18 +129,20 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
   const opened: NetworkTracker[] = [];
   try {
     for (const [i, vp] of viewports.entries()) {
+      const timer = new StepTimer();
       const shot = await withTimeout(options.pageTimeoutMs, async () => {
         if (site.reloadPerViewport || !loaded) {
           if (loaded) {
             report(loaded);
             await loaded.page.close();
           }
-          loaded = await loadPage(context, url, vp, site, options, log, opened);
+          loaded = await loadPage(context, url, vp, site, options, log, opened, timer);
           if (click) {
             loaded.dialog = await openClickTarget(loaded.page, click);
             if (!loaded.dialog) log(`要素を押してもダイアログが見つからなかったため、押した後のページ全体を撮ります: ${click.label}（${url}）`);
             const stable = await waitForStable(loaded.page, loaded.network, options);
             loaded.waitTimedOut ||= stable.timedOut;
+            timer.mark('要素を押す');
           }
         } else {
           // 1回の読み込みで画面幅を切り替えながら撮る（アクセス制限の厳しいサイト向け）
@@ -147,8 +154,9 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
           loaded.viewportWidth = vp.width;
           // 画面幅が変わるとダイアログの大きさも変わるので、スクロールする要素を探し直す
           if (click && loaded.dialog) loaded.dialog = await findOpenDialog(loaded.page);
+          timer.mark('画面幅の切り替え');
         }
-        const shot = await shootViewport(loaded, url, vp, input.outDir, site, options, log, click?.no);
+        const shot = await shootViewport(loaded, url, vp, input.outDir, site, options, log, timer, click?.no);
         if (DEBUG) {
           const lines = [...(await describeEmbedsForDebug(loaded.page)), `失敗・エラーの通信 ${loaded.failedRequests.length} 件`, ...loaded.failedRequests.map((l) => `  ${l}`)];
           console.log(`[埋め込みの調査] ${url}${click ? ` #click-${click.no} ${click.label}` : ''}（${vp.width}px）\n${lines.map((l) => `  ${l}`).join('\n')}`);
@@ -173,8 +181,11 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
             }
           }
         }
+        timer.mark('リンク集め');
         return shot;
       });
+      if (TIMING) console.log(`[時間] ${url}${click ? ` #click-${click.no}` : ''}（${vp.width}px） ${timer.format()}`);
+      input.timing?.addTimer(timer);
       result.shots.push(shot);
     }
   } finally {
@@ -201,9 +212,11 @@ async function loadPage(
   options: CaptureOptions,
   log: (message: string) => void,
   opened: NetworkTracker[],
+  timer: StepTimer,
 ): Promise<LoadedPage> {
   const page = await context.newPage();
   await page.setViewportSize(vp);
+  timer.mark('タブを開く');
   const network = new NetworkTracker(page);
   opened.push(network);
   const failedRequests = DEBUG ? collectFailedRequests(page) : [];
@@ -212,6 +225,7 @@ async function loadPage(
     if (e instanceof Error && e.message.includes('Download is starting')) throw new NotHtmlError('download');
     throw e;
   });
+  timer.mark('ページを開く');
   const status = response?.status() ?? null;
   const contentType = (await response?.headerValue('content-type')) ?? '';
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) throw new NotHtmlError(contentType);
@@ -224,7 +238,13 @@ async function loadPage(
       log(`待機対象の要素が表示されませんでした: ${site.waitForSelector}`);
     });
   }
+  timer.mark('CSSの差し込み');
   let stable = await waitForStable(page, network, options);
+  timer.mark('落ち着くまで待つ');
+  if (TIMING && stable.elapsedMs > 2000) {
+    const held = Object.entries(stable.heldMs).map(([k, ms]) => `${k} ${ms}ms`).join(', ');
+    console.log(`[時間]   落ち着くまで待つ（${stable.elapsedMs}ms）の内訳 ${url}: ${held}${stable.heldBy.length ? `\n${stable.heldBy.slice(0, 8).map((r) => `    待たせた通信: ${r}`).join('\n')}` : ''}`);
+  }
   // ここではロボット確認とページ本体の制限だけを見る。API などの 429 は、ページ側の再送で回復することがあるので撮影の直前まで待つ
   const blocked = await detectBlocked(page, status, network, { includePartial: false });
   if (blocked) {
@@ -237,6 +257,7 @@ async function loadPage(
   );
   for (const script of scripts) await runPageScript(page, script);
   if (scripts.length > 0) stable = await waitForStable(page, network, options);
+  timer.mark('撮影前スクリプト');
 
   return { page, network, status, waitTimedOut: stable.timedOut, viewportWidth: vp.width, dialog: null, failedRequests };
 }
@@ -250,6 +271,7 @@ async function shootViewport(
   site: SiteSettings,
   options: CaptureOptions,
   log: (message: string) => void,
+  timer: StepTimer,
   clickNo?: number,
 ): Promise<ShotRecord> {
   const { page, network, dialog } = loaded;
@@ -261,16 +283,25 @@ async function shootViewport(
       ? await findScrollTarget(page, `[${DIALOG_SCROLLER_ATTR}]`)
       : null
     : await findScrollTarget(page, site.scrollContainerSelector);
+  timer.mark('スクロール先を探す');
   if (target) await scrollThrough(page, target);
+  timer.mark('末尾までスクロール');
   const settled = await waitForStable(page, network, { ...options, quietWindowMs: Math.min(500, options.quietWindowMs) });
+  timer.mark('スクロール後の待ち');
   // スクロールで新しく描画された要素にも隠す処理をかける
   await hideByText(page, site.hideByText);
+  // 先頭に戻した後も動いている要素（スクロールに追いつく中身、戻ってくる画像など）が止まるまで待つ（設計書 6.1 ⑨）
+  const still = await waitUntilStill(page, { ignoreMedia: true });
+  timer.mark('画面が止まるまで待つ');
+  if (TIMING && !still.still) console.log(`[時間]   画面が止まりきらないまま撮影へ進みました（${STILL_MAX_MS}ms）: ${url}（${vp.width}px）`);
   await page.waitForTimeout(options.extraWaitMs);
+  timer.mark('撮影前の追加待ち');
 
   const recoveryWaitMs = Math.min(RECOVERY_WAIT_MAX_MS, options.maxWaitMs);
   await waitForRecovery(page, network, recoveryWaitMs);
   const blocked = await detectBlocked(page, loaded.status, network, { includePartial: true });
   if (blocked) throw blocked;
+  timer.mark('制限の確認');
 
   const fileName = shotFileName(url, vp.width, clickNo);
   const filePath = join(outDir, fileName);
@@ -322,6 +353,7 @@ async function shootViewport(
     }
   }
 
+  timer.mark('撮影と保存');
   // 別のサイトを埋め込んだ iframe が白く写らないよう、iframe ごとに撮り直して重ねる（つなぎ合わせ方式は座標が違うので除く）
   if (shot.method !== 'stitch') {
     const overlaid = await overlayIframes(page, filePath).catch((e: Error) => {
@@ -331,6 +363,7 @@ async function shootViewport(
     if (DEBUG && overlaid > 0) console.log(`[埋め込みの調査] iframe ${overlaid} 個を重ねました（${vp.width}px）`);
   }
 
+  timer.mark('iframeの重ね撮り');
   // 撮っている最中に同じサイトの通信が制限され、回復しなかった場合は、欠けた画像を残さない（設計書 5.5）
   if ((await waitForRecovery(page, network, recoveryWaitMs)) > 0) {
     await rm(filePath, { force: true });
@@ -339,7 +372,9 @@ async function shootViewport(
   }
 
   const thumbPath = join(outDir, '.thumbs', fileName.replace(/\.png$/, '.webp'));
+  timer.mark('制限の確認');
   await makeThumbnail(filePath, thumbPath);
+  timer.mark('サムネイル');
   return {
     viewportWidth: vp.width,
     filePath,

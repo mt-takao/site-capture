@@ -12,7 +12,7 @@ export type CaptureOptions = {
 };
 
 export const DEFAULT_CAPTURE_OPTIONS: CaptureOptions = {
-  extraWaitMs: 1000,
+  extraWaitMs: 0, // v2.3 から、画面が止まるまで待つので、決まった待ち時間は既定で使わない
   quietWindowMs: 1000,
   maxWaitMs: 15000,
   pageTimeoutMs: 30000,

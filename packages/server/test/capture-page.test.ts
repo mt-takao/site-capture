@@ -428,6 +428,28 @@ describe('失敗の扱い', () => {
     }
   });
 
+  test('末尾までスクロールして先頭に戻した後、中身が追いつくのを待ってから撮る（追加の待ち時間なし）', async () => {
+    const context = await createCaptureContext(browser);
+    try {
+      const r = await capturePage({
+        context,
+        url: `${server.origin}/smooth-scroll.html`,
+        viewports: [viewportForWidth(1440)],
+        outDir: join(workDir, 'smooth-back-to-top'),
+        options: { ...DEFAULT_CAPTURE_OPTIONS, extraWaitMs: 0 },
+        site: DEFAULT_SITE_SETTINGS,
+      });
+      const { data, info } = await sharp(r.shots[0]!.filePath).raw().toBuffer({ resolveWithObject: true });
+      // 先頭の帯（赤）が画像の先頭に写っている。途中で撮ると、後ろの帯の色が先頭に写る
+      for (const y of [20, 250, 480]) {
+        const p = (y * info.width + 10) * info.channels;
+        assert.deepEqual(Array.from(data.subarray(p, p + 3)), [200, 0, 0], `y=${y}`);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
   test('HTML 以外は撮らない', async () => {
     await assert.rejects(capture('/file.pdf', DEFAULT_SITE_SETTINGS, 'pdf'), NotHtmlError);
   });
