@@ -142,6 +142,8 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
             if (!loaded.dialog) log(`要素を押してもダイアログが見つからなかったため、押した後のページ全体を撮ります: ${click.label}（${url}）`);
             const stable = await waitForStable(loaded.page, loaded.network, options);
             loaded.waitTimedOut ||= stable.timedOut;
+            // 開いた直後は、画像が読み込まれておらず中身がまだ伸びていないことがある。落ち着いてから、スクロールする要素を探し直す
+            if (loaded.dialog) loaded.dialog = await findOpenDialog(loaded.page);
             timer.mark('要素を押す');
           }
         } else {

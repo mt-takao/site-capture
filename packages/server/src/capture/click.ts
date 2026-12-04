@@ -279,9 +279,17 @@ export async function openClickTarget(page: Page, target: ClickTarget): Promise<
 export async function findOpenDialog(page: Page): Promise<OpenedDialog | null> {
   return page.evaluate(({ attr, dialogAttr }) => {
     for (const a of [attr, dialogAttr]) document.querySelectorAll(`[${a}]`).forEach((el) => el.removeAttribute(a));
+    // 透明な要素（自分か親の opacity が 0）は見えていないとみなす。画像の拡大表示用などに、透明なダイアログを常に置いておくサイトがあるため
+    // （2026-12-04、作品のサムネイルを押すと詳細が開くポートフォリオサイトで発覚）
     const visible = (el: Element) => {
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
+      if (r.width <= 0 || r.height <= 0) return false;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || style.display === 'none') return false;
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        if (Number(getComputedStyle(node).opacity) === 0) return false;
+      }
+      return true;
     };
     const candidates = Array.from(
       document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'),
@@ -300,10 +308,11 @@ export async function findOpenDialog(page: Page): Promise<OpenedDialog | null> {
 
     const textOf = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() || null;
     const labelledBy = dialog.getAttribute('aria-labelledby');
+    // 名前は aria-labelledby、中の見出し、aria-label の順に探す。aria-label は「画像の拡大表示」のように、どのダイアログでも同じことがあるため
     const title =
       (labelledBy ? labelledBy.split(/\s+/).map((id) => textOf(document.getElementById(id))).filter(Boolean).join(' ') : null) ||
-      dialog.getAttribute('aria-label') ||
-      textOf(dialog.querySelector('h1, h2, h3, h4, h5, h6'));
+      textOf(dialog.querySelector('h1, h2, h3, h4, h5, h6')) ||
+      dialog.getAttribute('aria-label');
 
     let fixed = false;
     for (let node: Element | null = dialog; node; node = node.parentElement) {

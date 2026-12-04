@@ -139,6 +139,16 @@ describe('要素を押してから撮る（J-10）', () => {
     }
   });
 
+  test('開いた後に中身が伸びるダイアログも最後まで撮り、透明なダイアログは開いたものとみなさない', async () => {
+    const r = await capturePageWithClick('/dialog-late.html', { selector: '#open-work', index: 0, no: 1, label: '作品A' }, 'dialog-late');
+    // 名前は、どの作品でも同じ aria-label ではなく、ダイアログの中の見出しにする
+    assert.equal(r.title, '作品Aの詳細');
+    for (const s of r.shots) {
+      assert.equal(s.method, 'expand');
+      assert.ok(s.imageHeight > 2000, `${s.viewportWidth}px: ${s.imageHeight}`);
+    }
+  });
+
   test('1回の読み込みで画面幅を切り替える設定でも、ダイアログを開いたまま撮る', async () => {
     const r = await capturePageWithClick(
       '/dialog.html',
