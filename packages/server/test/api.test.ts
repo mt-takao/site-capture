@@ -179,6 +179,30 @@ test('撮影中は止められ、削除は止めてからでないとできな�
   assert.ok(!existsSync(stopped.outputDir));
 });
 
+test('撮影履歴を一括削除する。撮影中のものと見つからないものは飛ばして理由を返す', async () => {
+  const a = await crawlAndWait(fastSettings({ maxPages: 1 }));
+  const b = await crawlAndWait(fastSettings({ maxPages: 1 }));
+  const running = await api<CrawlDetail>('/api/crawls', { method: 'POST', body: JSON.stringify(fastSettings()) });
+  assert.equal((await api('/api/crawls/bulk-delete', { method: 'POST', body: JSON.stringify({ ids: [] }) })).status, 400);
+
+  const r = await api<{ deleted: number[]; skipped: Array<{ id: number; error: string }> }>('/api/crawls/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids: [a.detail.id, b.detail.id, running.body.id, 999999] }),
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.deleted, [a.detail.id, b.detail.id]);
+  assert.deepEqual(r.body.skipped.map((x) => x.id), [running.body.id, 999999]);
+  assert.match(r.body.skipped[0]!.error, /撮影中/);
+  for (const d of [a.detail, b.detail]) {
+    assert.equal((await api(`/api/crawls/${d.id}`)).status, 404);
+    assert.ok(!existsSync(d.outputDir));
+  }
+  // 撮影中のものは残っている
+  assert.equal((await api(`/api/crawls/${running.body.id}`)).status, 200);
+  await api(`/api/crawls/${running.body.id}/stop`, { method: 'POST' });
+  await waitUntilFinished(running.body.id);
+});
+
 test('URL に合うサイト設定を返す', async () => {
   const notion = await api<{ name: string; intervalMs: number }>(
     `/api/site-settings/match?url=${encodeURIComponent('https://acme.notion.site/page')}`,

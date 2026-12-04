@@ -36,6 +36,11 @@ export const api = {
   startCrawl: (req: StartCrawlRequest) => request<CrawlDetail>('/api/crawls', { method: 'POST', body: JSON.stringify(req) }),
   stopCrawl: (id: number) => request<{ ok: true }>(`/api/crawls/${id}/stop`, { method: 'POST' }),
   deleteCrawl: (id: number) => request<{ ok: true }>(`/api/crawls/${id}`, { method: 'DELETE' }),
+  deleteCrawls: (ids: number[]) =>
+    request<{ deleted: number[]; skipped: Array<{ id: number; error: string }> }>('/api/crawls/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   retryCrawl: (id: number, basicAuth: { username: string; password: string } | null) =>
     request<CrawlDetail>(`/api/crawls/${id}/retry`, { method: 'POST', body: JSON.stringify({ basicAuth }) }),
   matchSiteSettings: (url: string) => request<SiteSettingsItem>(`/api/site-settings/match?url=${encodeURIComponent(url)}`),

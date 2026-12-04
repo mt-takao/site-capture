@@ -11,11 +11,43 @@ export function HistoryPage() {
   const [crawls, setCrawls] = useState<CrawlSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  // 比較する2件を選ぶ。3件目を選んだら、先に選んだほうを外す
-  const toggle = (id: number) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id].slice(-2)));
+  // 比較（2件）と一括削除（何件でも）に使う撮影を選ぶ
+  const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const load = () =>
+    api
+      .listCrawls()
+      .then((list) => {
+        setCrawls(list);
+        // 消えた撮影は選択から外す
+        setSelected((s) => s.filter((id) => list.some((c) => c.id === id)));
+      })
+      .catch((e: Error) => setError(e.message));
+
+  const removeSelected = async () => {
+    const running = crawls!.filter((c) => selected.includes(c.id) && c.status === 'running').length;
+    const message =
+      `選んだ ${selected.length} 件の撮影結果と画像をすべて削除します。元に戻せません。よろしいですか？` +
+      (running > 0 ? `\n（撮影中の ${running} 件は削除せずに残します）` : '');
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await api.deleteCrawls(selected);
+      setNotice(
+        `${r.deleted.length} 件を削除しました` +
+          (r.skipped.length > 0 ? `。${r.skipped.length} 件は削除できませんでした（${[...new Set(r.skipped.map((x) => x.error))].join('、')}）` : ''),
+      );
+      await load();
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const compare = () => {
     // 古いほうを A（比べる元）、新しいほうを B（比べる先）にする
@@ -26,7 +58,6 @@ export function HistoryPage() {
   };
 
   useEffect(() => {
-    const load = () => api.listCrawls().then(setCrawls).catch((e: Error) => setError(e.message));
     load();
     // 撮影中のものがあれば、件数を最新にするため定期的に読み直す
     const timer = window.setInterval(load, 5000);
@@ -42,6 +73,11 @@ export function HistoryPage() {
         </Link>
       </div>
       {error && <p className={styles.failed}>{error}</p>}
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
       {crawls?.length === 0 && (
         <div className={styles.empty}>
           <p>まだ撮影していません。</p>
@@ -63,7 +99,7 @@ export function HistoryPage() {
                 toggle(c.id);
               }}
             >
-              <input type="checkbox" checked={selected.includes(c.id)} readOnly aria-label={`${c.host} の撮影を比較に選ぶ`} />
+              <input type="checkbox" checked={selected.includes(c.id)} readOnly aria-label={`${c.host}（${formatDateTime(c.createdAt)}）の撮影を選ぶ`} />
             </label>
             <div className={styles.thumb}>
               {c.thumbUrl ? <img src={c.thumbUrl} alt="" loading="lazy" /> : <div className={styles.thumbEmpty}>画像なし</div>}
@@ -85,12 +121,23 @@ export function HistoryPage() {
         ))}
       </div>
       {selected.length > 0 && (
-        <div className={styles.compareBar} role="region" aria-label="比較">
-          <span>{selected.length === 1 ? '比べるもう1件を選んでください' : '2件を選びました'}</span>
-          <button type="button" className="btn btn-primary" disabled={selected.length < 2} onClick={compare}>
+        <div className={styles.compareBar} role="region" aria-label="選んだ撮影の操作">
+          <span>
+            {selected.length} 件を選びました
+            {selected.length !== 2 && <span className={styles.hint}>（比較は2件を選んだときにできます）</span>}
+          </span>
+          <button type="button" className="btn btn-primary" disabled={selected.length !== 2 || busy} onClick={compare}>
             比較する
           </button>
-          <button type="button" className="btn" onClick={() => setSelected([])}>
+          <button type="button" className="btn btn-danger" disabled={busy} onClick={removeSelected}>
+            削除
+          </button>
+          {crawls && selected.length < crawls.length && (
+            <button type="button" className="btn" disabled={busy} onClick={() => setSelected(crawls.map((c) => c.id))}>
+              すべて選ぶ
+            </button>
+          )}
+          <button type="button" className="btn" disabled={busy} onClick={() => setSelected([])}>
             選択を解除
           </button>
         </div>

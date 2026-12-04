@@ -111,17 +111,39 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     return { ok: true };
   });
 
-  app.delete<{ Params: { id: string } }>('/api/crawls/:id', async (req, reply) => {
-    const id = Number(req.params.id);
+  // 撮影セッションと画像を消す。消せなければ理由（404 / 409 の文言）を返す
+  const deleteCrawlWithFiles = async (id: number): Promise<{ code: 404 | 409; error: string } | null> => {
     const row = crawlOr404(id);
-    if (!row) return reply.code(404).send({ error: '撮影セッションが見つかりません' });
-    if (jobs.isRunning(id)) return reply.code(409).send({ error: '撮影中は削除できません。先に停止してください' });
+    if (!row) return { code: 404, error: '撮影セッションが見つかりません' };
+    if (jobs.isRunning(id)) return { code: 409, error: '撮影中は削除できません。先に停止してください' };
     store.deleteCrawl(id);
     // 念のため、保存先が ~/SiteCapture/captures の中にある場合だけフォルダを消す
     const capturesRoot = resolve(dataRoot(), 'captures') + sep;
     const dir = resolve(row.output_dir);
     if (dir.startsWith(capturesRoot)) await rm(dir, { recursive: true, force: true });
+    return null;
+  };
+
+  app.delete<{ Params: { id: string } }>('/api/crawls/:id', async (req, reply) => {
+    const failed = await deleteCrawlWithFiles(Number(req.params.id));
+    if (failed) return reply.code(failed.code).send({ error: failed.error });
     return { ok: true };
+  });
+
+  // 撮影履歴の一括削除（V-04）。消せなかったもの（撮影中・見つからない）は飛ばし、理由を返す
+  app.post<{ Body: { ids?: unknown } }>('/api/crawls/bulk-delete', async (req, reply) => {
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((x) => !Number.isInteger(x))) {
+      return reply.code(400).send({ error: '削除する撮影を選んでください' });
+    }
+    const deleted: number[] = [];
+    const skipped: Array<{ id: number; error: string }> = [];
+    for (const id of new Set(ids as number[])) {
+      const failed = await deleteCrawlWithFiles(id);
+      if (failed) skipped.push({ id, error: failed.error });
+      else deleted.push(id);
+    }
+    return { deleted, skipped };
   });
 
   // 進捗の通知（SSE）。つないだ直後に現在の状態を送り、その後は撮影のイベントを送る（設計書 8.1）

@@ -117,6 +117,8 @@
 .compareBar {
   position: sticky;
   bottom: var(--space-4);
+  /* カードのチェックボックス（z-index あり）より手前に出す */
+  z-index: 10;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -129,4 +131,15 @@
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+
+.hint {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.notice {
+  margin: 0 0 var(--space-4);
+  color: var(--text);
 }
