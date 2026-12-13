@@ -100,6 +100,8 @@ export type RateLimitReport = {
 
 // ページ側の再送で 429 が回復するのを待つ時間の上限
 const RECOVERY_WAIT_MAX_MS = 10000;
+// スクロールしながら1画面ずつ撮る方式（サイト設定 scrollStitch）では、1画面幅の上限を pageTimeoutMs のこの倍にする
+const STITCH_TIMEOUT_FACTOR = 4;
 
 type LoadedPage = {
   page: Page;
@@ -130,7 +132,9 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
   try {
     for (const [i, vp] of viewports.entries()) {
       const timer = new StepTimer();
-      const shot = await withTimeout(options.pageTimeoutMs, async () => {
+      // スクロールしながら1画面ずつ撮る方式は時間がかかるので、上限を長くする
+      const timeoutMs = site.scrollStitch ? options.pageTimeoutMs * STITCH_TIMEOUT_FACTOR : options.pageTimeoutMs;
+      const shot = await withTimeout(timeoutMs, async () => {
         if (site.reloadPerViewport || !loaded) {
           if (loaded) {
             report(loaded);

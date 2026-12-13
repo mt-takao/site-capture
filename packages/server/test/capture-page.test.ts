@@ -9,6 +9,7 @@ import { BlockedError } from '../src/capture/blocked.js';
 import { ClickNavigatedError, ClickTargetNotFoundError } from '../src/capture/click.js';
 import { capturePage, createCaptureContext, NotHtmlError, type RateLimitReport } from '../src/capture/capture-page.js';
 import { formatRateLimitReport } from '../src/capture/rate-limit-log.js';
+import { waitUntilStill } from '../src/capture/shoot.js';
 import { collectLinks, hideByText, injectCaptureStyles, runPageScript } from '../src/capture/prepare.js';
 import { DEFAULT_CAPTURE_OPTIONS, DEFAULT_SITE_SETTINGS, viewportForWidth, type SiteSettings } from '../src/capture/types.js';
 import { findSiteSettings } from '../src/presets/index.js';
@@ -463,6 +464,26 @@ describe('失敗の扱い', () => {
     } finally {
       await context.close();
     }
+  });
+
+  test('背景の canvas が動き続けても、それを除けば止まっているとみなす', async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    try {
+      await page.goto(`${server.origin}/animated-canvas.html`);
+      assert.equal((await waitUntilStill(page, { maxMs: 1500 })).still, false);
+      assert.equal((await waitUntilStill(page, { maxMs: 1500, ignoreMedia: true })).still, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('スクロールしながら撮る方式でも、背景が動き続けるページを1画面ごとに最大時間まで待たずに撮る', async () => {
+    const started = Date.now();
+    const r = await capture('/animated-canvas.html', { ...DEFAULT_SITE_SETTINGS, scrollStitch: true }, 'animated-canvas');
+    const elapsed = Date.now() - started;
+    for (const s of r.shots) assert.equal(s.method, 'stitch');
+    // 2つの画面幅で、合わせて 10 画面ほど撮る。1画面ごとに最大時間（3秒）まで待つと 30 秒を超える
+    assert.ok(elapsed < 20000, `${elapsed}ms`);
   });
 
   test('HTML 以外は撮らない', async () => {
