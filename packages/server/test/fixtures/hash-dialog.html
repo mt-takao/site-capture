@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>事例の一覧</title>
+<style>
+  body { margin: 0; font: 18px sans-serif; }
+  main { height: 1500px; padding: 40px; }
+  /* # の後ろが事例の名前のとき、画面に固定したダイアログで詳細を開く。中身はダイアログの中だけでスクロールする */
+  #modal { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); }
+  #modal.open { display: block; }
+  #panel { position: absolute; top: 40px; bottom: 40px; left: 10%; right: 10%; overflow-y: auto; background: #fff; }
+  #body { height: 2400px; background: linear-gradient(#fff, #ccf); }
+</style>
+</head>
+<body>
+<main><a href="#case-a">事例A</a></main>
+<div id="modal" role="dialog" aria-modal="true" aria-label="事例の詳細">
+  <div id="panel"><h2 id="heading"></h2><div id="body"></div></div>
+</div>
+<script>
+  const render = () => {
+    const open = location.hash === '#case-a';
+    document.getElementById('modal').classList.toggle('open', open);
+    document.getElementById('heading').textContent = open ? '事例A：育成基準づくり' : '';
+  };
+  addEventListener('hashchange', render);
+  render();
+</script>
+</body>
+</html>

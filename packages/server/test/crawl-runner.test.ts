@@ -143,6 +143,37 @@ test('途中で止めると、撮影中のページを撮り終えて stopped �
   assert.equal(r.paths('capturing').length, 0);
 });
 
+test('サイト設定の「# の後ろで画面が切り替わるサイト」では、# ごとに別のページとして撮る', async () => {
+  const fixtures = await startFixtureServer();
+  try {
+    const site = store.createSiteSettings({ ...DEFAULT_SITE_SETTINGS, name: 'ハッシュ', hostPatterns: ['hash-test.invalid'], hashRoutes: true });
+    const runner = new CrawlRunner({
+      store,
+      browser,
+      settings: { ...settings(), startUrl: `${fixtures.origin}/hash-routes.html`, useSitemap: false, siteSettingsId: site.id },
+      outputDir: join(dir, 'hash'),
+    });
+    assert.equal(await runner.run(), 'done');
+    const pages = store.listPages(runner.crawlId);
+    const titles = Object.fromEntries(pages.map((p) => [new URL(p.normalized_url).hash, p.title]));
+    assert.deepEqual(titles, { '': 'トップ', '#top': 'トップ', '#management': 'マネジメントの事例', '#/ai': 'AI の事例' });
+    const files = pages.map((p) => store.listShots(p.id)[0]!.file_path.split('/').pop());
+    assert.deepEqual(files.sort(), ['hash-routes__800.png', 'hash-routes_h-ai__800.png', 'hash-routes_h-management__800.png', 'hash-routes_h-top__800.png']);
+
+    // 設定がなければ、これまでどおり # の後ろは同じページとみなす
+    const plain = new CrawlRunner({
+      store,
+      browser,
+      settings: { ...settings(), startUrl: `${fixtures.origin}/hash-routes.html`, useSitemap: false },
+      outputDir: join(dir, 'hash-plain'),
+    });
+    assert.equal(await plain.run(), 'done');
+    assert.equal(store.listPages(plain.crawlId).length, 1);
+  } finally {
+    await fixtures.close();
+  }
+});
+
 test('サイト設定の「押してから撮る要素」を、元のページとは別のページとして撮る（J-10）', async () => {
   const fixtures = await startFixtureServer();
   try {

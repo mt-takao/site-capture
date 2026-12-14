@@ -133,6 +133,9 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
     for (const [i, vp] of viewports.entries()) {
       const timer = new StepTimer();
       // スクロールしながら1画面ずつ撮る方式は時間がかかるので、上限を長くする
+      // # の後ろで画面が切り替わるサイト（サイト設定 hashRoutes）の # 付きのページは、詳細をダイアログで開く作りが多い。
+      // 開いているダイアログがあれば、押して開いたときと同じく、ダイアログを下までのばして撮る（2026-12-15、ポートフォリオサイトで1画面分しか写らなかった）
+      const hashPage = !click && site.hashRoutes === true && new URL(url).hash.length > 1;
       const timeoutMs = site.scrollStitch ? options.pageTimeoutMs * STITCH_TIMEOUT_FACTOR : options.pageTimeoutMs;
       const shot = await withTimeout(timeoutMs, async () => {
         if (site.reloadPerViewport || !loaded) {
@@ -149,17 +152,19 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
             // 開いた直後は、画像が読み込まれておらず中身がまだ伸びていないことがある。落ち着いてから、スクロールする要素を探し直す
             if (loaded.dialog) loaded.dialog = await findOpenDialog(loaded.page);
             timer.mark('要素を押す');
+          } else if (hashPage) {
+            loaded.dialog = await findOpenDialog(loaded.page);
           }
         } else {
           // 1回の読み込みで画面幅を切り替えながら撮る（アクセス制限の厳しいサイト向け）
           await undoShootModifications(loaded.page);
-          if (click) await undoExpandFixedDialog(loaded.page);
+          if (click || hashPage) await undoExpandFixedDialog(loaded.page);
           await loaded.page.setViewportSize(vp);
           const stable = await waitForStable(loaded.page, loaded.network, options);
           loaded.waitTimedOut = stable.timedOut;
           loaded.viewportWidth = vp.width;
           // 画面幅が変わるとダイアログの大きさも変わるので、スクロールする要素を探し直す
-          if (click && loaded.dialog) loaded.dialog = await findOpenDialog(loaded.page);
+          if ((click || hashPage) && loaded.dialog) loaded.dialog = await findOpenDialog(loaded.page);
           timer.mark('画面幅の切り替え');
         }
         const shot = await shootViewport(loaded, url, vp, input.outDir, site, options, log, timer, click?.no);
@@ -176,7 +181,7 @@ export async function capturePage(input: CapturePageInput): Promise<CapturePageR
             const routed = loaded.page.url().split('#')[0] !== url.split('#')[0];
             result.title = loaded.dialog?.title || (routed ? await loaded.page.title() : '') || click.label;
           } else {
-            result.title = await loaded.page.title();
+            result.title = (hashPage && loaded.dialog?.title) || (await loaded.page.title());
             // 末尾までスクロールして撮り終えた後に集める。スクロールで初めて描画されるリンク（フッターなど）も拾うため
             result.links = await collectLinks(loaded.page);
             result.hasPasswordField = await hasVisiblePasswordField(loaded.page);
@@ -239,6 +244,8 @@ async function loadPage(
   });
   timer.mark('ページを開く');
   const status = response?.status() ?? null;
+  // Basic 認証の入力がない・違うときは、HTML ではない 401 の応答が返る。「HTML ではない」と飛ばすと理由が分からないので、失敗として知らせる
+  if (status === 401) throw new Error('認証が必要です（401）。Basic 認証のユーザー名とパスワードを入れて撮り直してください');
   const contentType = (await response?.headerValue('content-type')) ?? '';
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) throw new NotHtmlError(contentType);
 

@@ -3,9 +3,10 @@
 const TRACKING_PARAMS = /^(utm_.+|fbclid|gclid|yclid|mc_eid|_ga)$/i;
 const INDEX_FILE = /\/index\.(html?|php)$/i;
 
-export function normalizeUrl(input: string, options: { keepQueryParams: boolean }): string {
+// keepHash: # の後ろで画面が切り替わるサイト（サイト設定 hashRoutes）では、# の後ろも残して別のページとみなす
+export function normalizeUrl(input: string, options: { keepQueryParams: boolean; keepHash?: boolean }): string {
   const u = new URL(input);
-  u.hash = '';
+  if (!options.keepHash || u.hash.length <= 1) u.hash = '';
   u.hostname = u.hostname.toLowerCase();
   if ((u.protocol === 'https:' && u.port === '443') || (u.protocol === 'http:' && u.port === '80')) u.port = '';
 

@@ -20,6 +20,7 @@ type Draft = {
   clickSelectors: string;
   clickByText: string;
   clickImages: boolean;
+  hashRoutes: boolean;
   maxClicksPerPage: string;
   scrollStitch: boolean;
   concurrency: string;
@@ -43,6 +44,7 @@ function toDraft(s: SiteSettings, id: string | null): Draft {
     clickSelectors: (s.clickSelectors ?? []).join('\n'),
     clickByText: (s.clickByText ?? []).join('\n'),
     clickImages: s.clickImages ?? false,
+    hashRoutes: s.hashRoutes ?? false,
     maxClicksPerPage: s.maxClicksPerPage == null ? '' : String(s.maxClicksPerPage),
     scrollStitch: s.scrollStitch ?? false,
     concurrency: s.concurrency == null ? '' : String(s.concurrency),
@@ -64,6 +66,7 @@ function fromDraft(d: Draft): SiteSettings {
     clickSelectors: lines(d.clickSelectors),
     clickByText: lines(d.clickByText),
     clickImages: d.clickImages,
+    hashRoutes: d.hashRoutes,
     maxClicksPerPage: d.maxClicksPerPage === '' ? undefined : Number(d.maxClicksPerPage),
     scrollStitch: d.scrollStitch,
     concurrency: d.concurrency === '' ? undefined : Number(d.concurrency),
@@ -179,6 +182,10 @@ export function SiteSettingsSection() {
             <span className={styles.note}>
               その文字列を含むリンク・ボタンを1つずつ押し、開いた画面を元のページとは別の画像として撮ります。サイトの作りを調べなくても指定できます
             </span>
+          </label>
+          <label className={styles.check}>
+            <input type="checkbox" checked={draft.hashRoutes} onChange={(e) => set('hashRoutes', e.target.checked)} />
+            URL の # の後ろで画面が切り替わるサイト（例: /#management）。# ごとに別のページとして撮る（ページ内の見出しへ移動するだけの # も別に撮るので、必要なサイトだけで使ってください）
           </label>
           <label className={styles.check}>
             <input type="checkbox" checked={draft.clickImages} onChange={(e) => set('clickImages', e.target.checked)} />

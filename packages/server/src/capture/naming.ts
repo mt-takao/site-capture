@@ -16,6 +16,11 @@ export function fileBaseForUrl(url: string): string {
   let base = segments.length === 0 ? 'index' : segments.join('_');
   if (base.length > MAX_BASE_LENGTH) base = `${base.slice(0, MAX_BASE_LENGTH)}_${shortHash(u.pathname)}`;
   if (u.search.length > 1) base += `_q${shortHash(u.search)}`;
+  // # の後ろで画面が切り替わるサイト（サイト設定 hashRoutes）では、# の後ろもファイル名に入れる。例: /#management → index_h-management
+  if (u.hash.length > 1) {
+    const h = safeSegment(u.hash.replace(/^#!?\/?/, ''));
+    base += h.length > 0 && h.length <= 40 ? `_h-${h}` : `_h${shortHash(u.hash)}`;
+  }
   return base;
 }
 

@@ -270,11 +270,12 @@ export class CrawlRunner {
     } catch {
       return;
     }
-    url.hash = '';
+    const keepHash = this.site.hashRoutes === true;
+    if (!keepHash || url.hash.length <= 1) url.hash = '';
     if (!settings.keepQueryParams) url.search = '';
     if (checkScope(url.href, settings)) return;
     if (settings.maxDepth != null && depth > settings.maxDepth) return;
-    const normalized = normalizeUrl(url.href, settings);
+    const normalized = normalizeUrl(url.href, { ...settings, keepHash });
     if (store.hasPage(this.crawlId, normalized)) return;
 
     let skipReason: SkipReason | null = null;
@@ -315,7 +316,7 @@ export class CrawlRunner {
   // J-10: 押して撮る要素を、元のページの子として撮影待ちに入れる。
   // 同じ URL を撮り直したときに重ならないよう、正規化URL に #click-<番号> を付けて区別する
   private enqueueClickTargets(item: QueueItem, targets: ClickTarget[]): void {
-    const normalized = normalizeUrl(item.url, this.settings);
+    const normalized = normalizeUrl(item.url, { ...this.settings, keepHash: this.site.hashRoutes === true });
     const { pathname } = new URL(normalized);
     for (const target of targets) {
       const pageId = this.store.insertPage({

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ハッシュで画面を切り替えるページ</title>
+<style>body { margin: 0; font: 20px sans-serif; } main { height: 1200px; padding: 40px; }</style>
+</head>
+<body>
+<!-- # の後ろ（#management、#/ai）で中身を描き替える。ページ内の見出しへ移動するだけの #top も持つ -->
+<nav><a href="#top">先頭へ</a> <a href="#management">マネジメント</a> <a href="#/ai">AI</a></nav>
+<main id="view"></main>
+<script>
+  const views = {
+    '': ['トップ', '#ffffff'],
+    management: ['マネジメントの事例', '#ffdddd'],
+    ai: ['AI の事例', '#ddffdd'],
+  };
+  const render = () => {
+    const key = location.hash.replace(/^#\/?/, '');
+    const [title, color] = views[key] ?? views[''];
+    document.title = title;
+    const main = document.getElementById('view');
+    main.textContent = title;
+    main.style.background = color;
+  };
+  addEventListener('hashchange', render);
+  render();
+</script>
+</body>
+</html>

@@ -26,6 +26,12 @@ test('クエリ付きのURLはハッシュを付けて区別する', () => {
   assert.notEqual(a, b);
 });
 
+test('# の後ろがあるURL（# で画面が切り替わるサイト）は、# の後ろもファイル名に入れる', () => {
+  assert.equal(fileBaseForUrl('https://example.com/#management'), 'index_h-management');
+  assert.equal(fileBaseForUrl('https://example.com/app#/ai'), 'app_h-ai');
+  assert.equal(fileBaseForUrl('https://example.com/#!/a/b'), 'index_h-a-b');
+});
+
 test('長すぎるパスは切り詰めてハッシュを付ける', () => {
   const base = fileBaseForUrl(`https://example.com/${'a'.repeat(300)}`);
   assert.ok(base.length <= 130);

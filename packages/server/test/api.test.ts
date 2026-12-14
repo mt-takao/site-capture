@@ -319,8 +319,10 @@ test('Basic 認証の ID とパスワードは撮影に使うが、保存しな�
   assert.equal(withAuth.detail.settings.usesBasicAuth, true);
   assert.ok(!row.settings_json.includes('pass"'));
 
+  // 認証の入力がなければ、401 のページを撮らずに、理由の分かる失敗にする
   const without = await crawlAndWait(fastSettings({ startUrl: `${site.origin}/basic`, maxPages: 1 }));
-  assert.equal(without.pages[0]!.httpStatus, 401);
+  assert.equal(without.pages[0]!.status, 'failed');
+  assert.match(without.pages[0]!.errorMessage ?? '', /認証が必要です（401）/);
 });
 
 // ---- 比較（M5） ----

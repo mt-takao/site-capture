@@ -92,6 +92,7 @@ export function parseSiteSettings(body: unknown): SiteSettings {
     clickSelectors: stringList(b.clickSelectors, '押してから撮る要素'),
     clickByText: stringList(b.clickByText, '文字列で探して押す要素'),
     clickImages: b.clickImages === true,
+    hashRoutes: b.hashRoutes === true,
     scrollStitch: b.scrollStitch === true,
     maxClicksPerPage: optionalInt(b.maxClicksPerPage, 1, MAX_CLICKS_PER_PAGE_LIMIT, '1ページで押して撮る数の上限'),
     concurrency: optionalInt(b.concurrency, 1, 5, '同時に開くページ数'),

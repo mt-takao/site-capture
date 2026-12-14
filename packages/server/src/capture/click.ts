@@ -365,6 +365,12 @@ export async function expandFixedDialog(page: Page): Promise<number | null> {
             ['position', 'absolute'], ['top', `${r.top}px`], ['left', `${r.left}px`], ['width', `${r.width}px`],
             ['right', 'auto'], ['bottom', 'auto'], ['margin', '0'], ['transform', 'none'], ['translate', 'none'],
           ]) el.style.setProperty(k!, v!, 'important');
+          // 画面全体を覆う外枠（中に板を置くダイアログ）は、中の板が外に出ると高さが 0 になるので、撮る範囲の高さまで伸ばす
+          if (r.top <= 0 && r.height >= window.innerHeight - 1) el.setAttribute('data-sc-dexp-full', '');
+        } else if (cs.position === 'absolute') {
+          // 上と下の位置（top と bottom）で高さが決まる要素は、height を auto にしても伸びないので、下の位置を外す
+          // （2026-12-15、ダイアログの中の板が top: 40px; bottom: 40px で置かれたサイトで、伸ばせなかった）
+          el.style.setProperty('bottom', 'auto', 'important');
         }
         for (const [k, v] of [['height', 'auto'], ['max-height', 'none'], ['overflow', 'visible']]) el.style.setProperty(k!, v!, 'important');
       }
@@ -409,10 +415,12 @@ export async function fitDialogSpacer(page: Page): Promise<number | null> {
       if (scroller && scroller.scrollHeight - scroller.clientHeight > 1) return null;
       document.querySelectorAll('[data-sc-dexp-spacer]').forEach((el) => el.remove());
       window.scrollTo(0, 0);
-      const r = dialog.getBoundingClientRect();
+      // ダイアログが画面全体を覆う外枠のときは、中の板（スクロールしていた要素）の位置で測る
+      const box = dialog.hasAttribute('data-sc-dexp-full') && scroller ? scroller : dialog;
+      const r = box.getBoundingClientRect();
       const top = r.top + window.scrollY;
       // 下にも上と同じだけ（80px まで）の余白を付ける
-      const bottom = Math.ceil(r.bottom + window.scrollY + Math.max(0, Math.min(top, 80)));
+      const bottom = Math.ceil(Math.max(r.bottom, scroller?.getBoundingClientRect().bottom ?? 0) + window.scrollY + Math.max(0, Math.min(top, 80)));
       // 固定の要素はページの高さに数えられないので、ダイアログの下端まで届く目印の要素を置いてページを伸ばす
       const spacer = document.createElement('div');
       spacer.setAttribute('data-sc-dexp-spacer', '');

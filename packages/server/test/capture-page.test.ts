@@ -150,6 +150,18 @@ describe('要素を押してから撮る（J-10）', () => {
     }
   });
 
+  test('# で画面が切り替わるサイトで、# を開くとダイアログが開くページは、ダイアログを下までのばして撮る', async () => {
+    const r = await capture('/hash-dialog.html#case-a', { ...DEFAULT_SITE_SETTINGS, hashRoutes: true }, 'hash-dialog');
+    assert.equal(r.title, '事例A：育成基準づくり');
+    for (const s of r.shots) {
+      assert.equal(s.method, 'expand');
+      assert.ok(s.imageHeight > 2400, `${s.viewportWidth}px: ${s.imageHeight}`);
+    }
+    // 設定がなければ、これまでどおりページとして撮る
+    const plain = await capture('/hash-dialog.html#case-a', DEFAULT_SITE_SETTINGS, 'hash-dialog-plain');
+    assert.equal(plain.title, '事例の一覧');
+  });
+
   test('1回の読み込みで画面幅を切り替える設定でも、ダイアログを開いたまま撮る', async () => {
     const r = await capturePageWithClick(
       '/dialog.html',
