@@ -12,7 +12,15 @@ export function databasePath(root = dataRoot()): string {
 
 // 例: ~/SiteCapture/captures/example.com/20261030-153012
 export function captureDir(host: string, date: Date, root = dataRoot()): string {
-  return join(root, 'captures', host, timestamp(date));
+  return join(root, 'captures', hostFolderName(host), timestamp(date));
+}
+
+// macOS の Finder は、名前がこれらで終わるフォルダをアプリや書類とみなし、開いても中身を見せない。
+// ドメインの末尾と重なるもの（xxx.vercel.app、xxx.netlify.app など）は、最後の . を _ に変える。例: xxx.vercel_app
+const PACKAGE_SUFFIX = /\.(app|band|download)$/i;
+
+export function hostFolderName(host: string): string {
+  return host.replace(PACKAGE_SUFFIX, '_$1');
 }
 
 function timestamp(d: Date): string {
